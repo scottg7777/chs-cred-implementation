@@ -56,10 +56,19 @@ Admin also gets "Info still needed" (Group vs each Provider) and a CAQH note to 
   after the cutoff in `cred_provision_cutoff.txt` (no backfill). Called by `customer-sat/project_sync.py --all-new / --deal-id`
   (`CRED_SKIP_PROVISION=1` disables) and as a backstop by `cred_sync.py`. Stores links in `customers.db.cred_implementation_links`;
   the internal Closed/Won summary shows the link. Customers are never emailed automatically.
+* Credentialing-only deals (t259u): for NEW Closed/Won deals that purchased Credentialing without RCM (same cutoff, never
+  backfilled; Termed / closed-lost / Tebra-SPIF-only skipped), `project_sync.py --all-new / --deal-id` finds or creates the
+  `existing_customers` row (named after the company / Buyer organization, not the contact) and upserts a `Credentialing` project
+  (owner `TBD (Credentialing AM)`, M1 Closed-Won Deal). Existing rows only get blank fields filled: human-set values are never
+  overwritten and milestones are never lowered. customers.db is backed up first (`customers.backup-credonly-*`, keeps 10, only when
+  such a deal is pending). `CRED_ONLY_PROJECTS_OFF=1` disables. The internal Closed/Won summary renders the Cred Implementation
+  section without needing RCM.
+* `cred_sync.py` also creates the Credentialing project (M1, then M4) when a SUBMITTED form is linked to a customer that has none
+  (Termed customers skipped; draft forms never create projects).
 
 ## Local dev / tests
 ```
 ./run_local.sh                                     # http://127.0.0.1:8096 (secrets from .secrets/admin.env, never printed)
-BASE=http://127.0.0.1:8096 .venv/bin/python -m pytest -q tests/test_api.py tests/test_sync.py tests/test_provision.py
+BASE=http://127.0.0.1:8096 .venv/bin/python -m pytest -q tests/test_api.py tests/test_sync.py tests/test_provision.py tests/test_cred_only.py
 BASE=https://<live> .venv/bin/python tests/verify_live.py   # fake data only; deletes what it creates
 ```

@@ -133,6 +133,30 @@ def resolve_project(c: sqlite3.Connection, link: dict) -> dict | None:
     return dict(r) if r else None
 
 
+def create_project(c: sqlite3.Connection, s: dict, stamp: str) -> dict | None:
+    """t259u: a SUBMITTED form linked to a customer with no Credentialing project -> create one (M1, owner TBD).
+    Skips Termed customers. Only runs for linked, submitted forms (never a bulk backfill)."""
+    from provision_cred_from_closed_won import is_termed
+    ec = c.execute("SELECT * FROM existing_customers WHERE id = ?", (s["link"]["customer_id"],)).fetchone()
+    if not ec or is_termed(ec):
+        return None
+    deal = s["link"].get("deal_id") or (ec["deal_id"] if isinstance(ec["deal_id"], int) else None)
+    d = c.execute("SELECT close_date FROM deals WHERE id = ?", (deal,)).fetchone() if deal else None
+    m1 = d10((d["close_date"] if d else None)) or d10(s.get("created_at")) or now_pt().date().isoformat()
+    cur = c.execute(
+        "INSERT INTO projects (customer_id, practice_name, project_type, status, phase, owner, start_date, linked_deal_id, source, key_milestones, notes, "
+        "milestone, milestone_name, milestone_start_date, milestone_history, m1_closed_won_date, needs_review, created_at, updated_at) "
+        "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (ec["id"], ec["practice_name"], "Credentialing", "Not Started", "Credentialing", "TBD (Credentialing AM)", m1, deal,
+         f"cred-implementation app form #{s['submission_id']}" + (f"; deals.id={deal}" if deal else ""),
+         json.dumps({"_field_sources": {"status": f"created by {ACTOR} (t259u): submitted form, no Credentialing project",
+                                        "owner": "placeholder until Credentialing AM assigned"}}),
+         f"Credentialing project created by the Cred Implementation sync from form #{s['submission_id']} (no project existed).",
+         1, "Closed-Won Deal", m1, json.dumps([{"milestone": 1, "name": "Closed-Won Deal", "start": m1, "finish": None,
+                                                 "source": f"created by {ACTOR} from form #{s['submission_id']}"}]), m1, 0, stamp, stamp))
+    return dict(c.execute("SELECT * FROM projects WHERE project_id = ?", (cur.lastrowid,)).fetchone())
+
+
 def apply_db(c: sqlite3.Connection, s: dict, stamp: str) -> dict:
     """Updates one linked Credentialing project. Returns a counts summary (no values)."""
     from app.tasks import CHECKLIST
@@ -141,6 +165,9 @@ def apply_db(c: sqlite3.Connection, s: dict, stamp: str) -> dict:
         res["skipped"] = "deal-only link (no customer yet)"
         return res
     proj = resolve_project(c, s["link"])
+    if not proj and s["status"] in ("submitted", "verified"):
+        proj = create_project(c, s, stamp)
+        res["created_project"] = bool(proj)
     if not proj:
         res["skipped"] = "no Credentialing project for customer"
         return res
@@ -391,7 +418,7 @@ def main() -> int:
         path, n = write_kickoff(s, name, (cust["deal_id"] if cust else None) or s["link"].get("deal_id"), args.kickoff_dir)
         state[str(s["submission_id"])] = h
         log(f"form #{s['submission_id']} -> customer {cid} deal {s['link'].get('deal_id')}: project {res.get('project_id')} checklist rows {res['checklist']}, "
-            f"milestone {res['milestone'] or 'unchanged'}, alert {res['alert'] or '-'}{', skipped DB: ' + res['skipped'] if res['skipped'] else ''}; "
+            f"{'created Credentialing project, ' if res.get('created_project') else ''}milestone {res['milestone'] or 'unchanged'}, alert {res['alert'] or '-'}{', skipped DB: ' + res['skipped'] if res['skipped'] else ''}; "
             f"kickoff rows {n} -> {os.path.basename(path)}")
     c.close()
     json.dump(state, open(args.state, "w"), indent=1)

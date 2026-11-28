@@ -30,7 +30,6 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 CS = "/workspace/customer-sat"
@@ -215,7 +214,7 @@ def candidates(conn, *, backfill: bool, cutoff: datetime, deal_id: list[int] | N
     return out
 
 
-def provision_one(http: httpx.Client, base: str, rec: dict, is_test: bool) -> dict:
+def provision_one(http, base: str, rec: dict, is_test: bool) -> dict:
     body = {k: rec.get(k) for k in ("deal_id", "customer_id", "project_id", "practice_name", "contact_name", "contact_email", "contact_phone",
                                      "providers_expected", "services", "status")}
     body.update(is_test=is_test, credentialing_sold=True, rcm_also_sold=1 if rec.get("rcm_also_sold") else 0)
@@ -278,6 +277,7 @@ def run(argv: list[str] | None = None) -> int:
         log(f"backed up customers.db -> {os.path.basename(backup_db(args.db))}")
         conn = sqlite3.connect(args.db)
         conn.row_factory = sqlite3.Row
+    import httpx  # lazy: project_sync.py imports the eligibility helpers with the system python
     with httpx.Client(timeout=60, headers={"Authorization": f"Bearer {tok}"}) as http:
         for rec in todo:
             try:
