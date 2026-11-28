@@ -5,7 +5,7 @@ PPS Group Questionnaire / Provider Questionnaire / Internal Onboarding Notes pac
 kickoff milestone **M4 Credentialing Project in Progress** (kickoff template rows CR-01..CR-11) and the generated task plan ends at
 **M7 Credentialing Maintenance Active** (CM-01) in `customer-sat/exports/kickoff/Kickoff_Project_Timeline_Template.xlsx`.
 
-* Live: https://chs-cred-implementation.onrender.com (see `sync/config.json` for the exact URL) · admin at `/admin`
+* Live: https://chs-cred-implementation-sk2n.onrender.com (Render service chs-cred-implementation-sk2n) · admin at `/admin`
 * Stack: FastAPI + SQLite on a Render Starter web service with a 1 GB persistent disk (`/var/data/cred_implementation.db`).
 * Same security, admin, token-link, sync and provisioning pattern as `chs-rcm-onboarding`.
 
