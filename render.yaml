@@ -1,0 +1,31 @@
+# Render Blueprint: one Starter web service + 1 GB persistent disk (SQLite). Same pattern as chs-rcm-onboarding.
+# Tradeoffs: a disk requires a paid instance, is single-instance only, and disables zero-downtime deploys
+# (brief unavailability on each deploy). Disk size can be increased later but not decreased.
+services:
+  - type: web
+    name: chs-cred-implementation
+    runtime: python
+    plan: starter
+    region: oregon
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-access-log --proxy-headers --forwarded-allow-ips=*
+    healthCheckPath: /healthz
+    disk:
+      name: chs-cred-implementation-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: CRED_DB_PATH
+        value: /var/data/cred_implementation.db
+      - key: FORCE_HTTPS
+        value: "1"
+      - key: SESSION_SECRET
+        generateValue: true          # do not rotate (signs admin sessions)
+      - key: ENC_KEY                 # Fernet key derived from this secret; encrypts SSN/DOB/TIN/bank numbers and uploads. NEVER rotate.
+        generateValue: true
+      - key: ADMIN_PASSWORD          # same admin password as the other CHS apps; set from the box's .secrets/admin.env
+        sync: false
+      - key: SYNC_TOKEN              # bearer token for the box-side cred_sync.py / provisioner
+        sync: false

@@ -1,0 +1,15 @@
+.secrets/
+.venv/
+var/
+__pycache__/
+*.pyc
+.env
+var.log
+sync/state.json
+sync/sync.log
+exports/
+previews/
+sync/provision.log
+.pytest_cache/
+sync/state.json
+sync/*.log
