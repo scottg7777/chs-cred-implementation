@@ -1625,3 +1625,54 @@ def migration_export(request: Request):
     finally:
         os.remove(tmp)
     return Response(data, media_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/sync/migration/push-secure")
+def migration_push_secure(request: Request):
+    """ONE-TIME move to chs-onboarding-suite: sends a backup of this DB plus the decrypted sensitive values straight to the
+    combined service (MIGRATION_TARGET env, https only; never taken from the request), which re-encrypts them with its own
+    key. Values never leave this server except to that target over TLS, and are never logged or returned. Bearer SYNC_TOKEN.
+    Inert when MIGRATION_TARGET is unset/empty."""
+    require_sync(request)
+    target = os.environ.get("MIGRATION_TARGET", "").strip().rstrip("/")
+    local_test = os.environ.get("MIGRATION_ALLOW_LOCAL_TEST") == "1" and target.startswith("http://127.0.0.1:")
+    if not (target.startswith("https://") or local_test):
+        raise HTTPException(404, "Not found.")
+    import sqlite3 as _sq, tempfile as _tf
+    audit(None, "sync", "migration_push_secure", "secure transfer to combined service")
+    fd, tmp = _tf.mkstemp(suffix=".db")
+    os.close(fd)
+    try:
+        s_ = _sq.connect(db.SQLITE_PATH, timeout=10)
+        d_ = _sq.connect(tmp)
+        s_.backup(d_)
+        d_.close()
+        s_.close()
+        dbb = open(tmp, "rb").read()
+    finally:
+        os.remove(tmp)
+    secure, blobs = [], []
+    for r in db.all("SELECT submission_id, path, value_enc FROM cred_secure"):
+        v = dec(r["value_enc"])
+        if v is None:
+            raise HTTPException(500, "A stored value would not decrypt; nothing sent.")
+        secure.append({"submission_id": r["submission_id"], "path": r["path"], "value": v})
+    for r in db.all("SELECT upload_id, data_enc FROM cred_upload_blobs"):
+        try:
+            blobs.append({"upload_id": r["upload_id"], "data_b64": base64.b64encode(FERNET.decrypt(bytes(r["data_enc"]))).decode()})
+        except (InvalidToken, AttributeError):
+            raise HTTPException(500, "An upload would not decrypt; nothing sent.")
+    try:
+        resp = httpx.post(target + "/api/sync/migration/receive-secure", timeout=180,
+                          headers={"Authorization": f"Bearer {SYNC_TOKEN}"},
+                          json={"db_b64": base64.b64encode(dbb).decode(), "secure": secure, "blobs": blobs})
+    except httpx.HTTPError as e:
+        return JSONResponse({"ok": False, "error": type(e).__name__}, status_code=502)
+    finally:
+        secure.clear()
+        blobs.clear()
+    try:
+        out = resp.json()
+    except ValueError:
+        out = {}
+    return JSONResponse({"target_status": resp.status_code, "result": out}, status_code=200 if resp.status_code == 200 else 502)

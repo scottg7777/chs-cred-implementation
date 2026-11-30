@@ -64,7 +64,7 @@ def log(msg: str) -> None:
 def load_cfg(args) -> tuple[str, str]:
     p = os.path.join(ROOT, "sync", "config.json")
     cfg = json.load(open(p)) if os.path.exists(p) else {}
-    base = (args.base or os.environ.get("CRED_SYNC_BASE") or cfg.get("base_url") or "").rstrip("/")
+    base = (args.base or os.environ.get("CRED_SYNC_BASE") or ((cfg.get("targets") or {}).get(cfg.get("target", "")) or cfg.get("base_url")) or "").rstrip("/")
     env = dict(l.strip().split("=", 1) for l in open(os.path.join(ROOT, ".secrets", args.secrets)) if "=" in l)
     tok = env.get("SYNC_TOKEN", "")
     if not base or not tok:

@@ -73,7 +73,7 @@ def load_secrets(path: Path) -> dict:
 def load_cfg(args) -> tuple[str, str]:
     cf = ROOT / "sync" / "config.json"
     cfg = json.loads(cf.read_text()) if cf.exists() else {}
-    base = (args.base or os.environ.get("CRED_SYNC_BASE") or cfg.get("base_url") or "").rstrip("/")
+    base = (args.base or os.environ.get("CRED_SYNC_BASE") or ((cfg.get("targets") or {}).get(cfg.get("target", "")) or cfg.get("base_url")) or "").rstrip("/")
     secrets = Path(args.secrets)
     if not secrets.is_absolute():
         secrets = ROOT / ".secrets" / secrets

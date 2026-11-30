@@ -1,1 +1,4 @@
-{"base_url": "https://chs-cred-implementation-sk2n.onrender.com"}
+{"target": "legacy",
+ "targets": {"legacy": "https://chs-cred-implementation-sk2n.onrender.com", "suite": "https://chs-onboarding-suite-66n9.onrender.com/cred"},
+ "base_url": "https://chs-cred-implementation-sk2n.onrender.com",
+ "_comment": "target picks the live app the sync/provision scripts call: 'suite' = chs-onboarding-suite (/cred), 'legacy' = old chs-cred-implementation service. --base or CRED_SYNC_BASE still override."}
